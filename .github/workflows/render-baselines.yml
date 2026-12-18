@@ -1,0 +1,32 @@
+name: render-visual-baselines
+on:
+  push:
+    branches: [ci/render-baselines]
+  workflow_dispatch:
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/875-timezone-digest-scheduling
+      - name: Render baselines exactly like upstream CI
+        working-directory: frontend
+        env:
+          CI: "1"
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build-storybook
+          npx playwright test stories.visual.ts --update-snapshots=changed || true
+      - name: Emit changed baselines
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git add -A frontend/visual/__screenshots__/linux
+          git diff --cached --name-only | tee changed.txt
+          tar czf b.tgz -T changed.txt
+          echo "BEGIN_B64"
+          base64 -w 0 b.tgz
+          echo
+          echo "END_B64"
